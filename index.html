@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>어린이 보호구역 안심 보행 지도 & 최적 경로 추천</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;800&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Leaflet MarkerCluster CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+  <!-- App Custom Styles -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div id="app-container">
+
+    <!-- Sidebar Drawer -->
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon">
+            <i class="fa-solid fa-child-reaching"></i>
+          </div>
+          <div class="brand-text">
+            <h1>스쿨존 안심보행 지도</h1>
+            <p>전국 어린이 보호구역 & 안전 경로</p>
+          </div>
+        </div>
+
+        <nav class="tab-menu">
+          <button class="tab-btn active" data-tab="tab-filter">
+            <i class="fa-solid fa-sliders"></i> 필터/목록
+          </button>
+          <button class="tab-btn" data-tab="tab-routing">
+            <i class="fa-solid fa-route"></i> 안심 길찾기
+          </button>
+          <button class="tab-btn" data-tab="tab-alert">
+            <i class="fa-solid fa-bell"></i> 20m 알림
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-content">
+
+        <!-- TAB 1: FILTER & LIST -->
+        <div id="tab-filter" class="tab-panel active">
+          
+          <!-- Live Stats Badge -->
+          <div class="stats-badge">
+            <div>
+              <div style="font-size:0.75rem; color:var(--text-muted);">표시 중인 보호구역</div>
+              <div class="count" id="filtered-count-display">14,647개</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:0.75rem; color:var(--text-muted);">전국 총 데이터</div>
+              <div style="font-size:0.9rem; font-weight:700;" id="total-count-display">14,647개</div>
+            </div>
+          </div>
+
+          <!-- Region Filter -->
+          <div class="control-group">
+            <label class="control-label">지역 선택</label>
+            <div class="input-row">
+              <select id="select-sido" class="input-select">
+                <option value="">전체 시/도</option>
+              </select>
+              <select id="select-sigungu" class="input-select">
+                <option value="">전체 시/군/구</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Search Keyword -->
+          <div class="control-group">
+            <label class="control-label">시설명 / 주소 검색</label>
+            <input type="text" id="search-keyword" class="input-text" placeholder="예: 이천초등학교, 증신로...">
+          </div>
+
+          <!-- Facility Type Checkboxes -->
+          <div class="control-group">
+            <label class="control-label">시설종류 필터</label>
+            <div class="checkbox-grid">
+              <label class="checkbox-card">
+                <input type="checkbox" class="filter-type" value="초등학교" checked> 초등학교
+              </label>
+              <label class="checkbox-card">
+                <input type="checkbox" class="filter-type" value="유치원" checked> 유치원
+              </label>
+              <label class="checkbox-card">
+                <input type="checkbox" class="filter-type" value="어린이집" checked> 어린이집
+              </label>
+              <label class="checkbox-card">
+                <input type="checkbox" class="filter-type" value="기타" checked> 기타/특수
+              </label>
+            </div>
+          </div>
+
+          <!-- Road Width Slider -->
+          <div class="control-group">
+            <label class="control-label">
+              <span>최소 도로폭 (m)</span>
+              <span class="val" id="width-val-display">0m 이상</span>
+            </label>
+            <div class="slider-container">
+              <input type="range" id="slider-width" min="0" max="25" step="1" value="0">
+            </div>
+          </div>
+
+          <!-- CCTV Filter -->
+          <div class="control-group">
+            <label class="control-label">
+              <span>최소 CCTV 대수</span>
+              <span class="val" id="cctv-val-display">전체 (0대 이상)</span>
+            </label>
+            <div class="slider-container">
+              <input type="range" id="slider-cctv" min="0" max="10" step="1" value="0">
+            </div>
+            <label class="checkbox-card" style="margin-top:6px;">
+              <input type="checkbox" id="check-cctv-only"> CCTV 설치 구역만 보기 (Y)
+            </label>
+          </div>
+
+          <!-- Filter Reset Button -->
+          <button id="btn-reset-filters" class="btn btn-secondary btn-sm">
+            <i class="fa-solid fa-arrows-rotate"></i> 필터 초기화
+          </button>
+
+          <!-- Zone Search List -->
+          <div class="control-group">
+            <label class="control-label">보호구역 목록 (상위 50개)</label>
+            <div id="zone-list-container" class="zone-list">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+        </div>
+
+        <!-- TAB 2: ROUTING -->
+        <div id="tab-routing" class="tab-panel">
+          
+          <div class="control-group">
+            <label class="control-label">출발지 (Origin)</label>
+            <div class="input-row">
+              <div class="autocomplete-wrapper">
+                <input type="text" id="route-start-input" class="input-text" placeholder="직접 입력 또는 검색 (예: 이천초등학교, 증신로...)">
+                <div id="start-suggestions" class="autocomplete-dropdown"></div>
+              </div>
+              <button id="btn-pick-start" class="btn btn-secondary btn-sm" title="지도에서 클릭">
+                <i class="fa-solid fa-location-dot"></i> 지도
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">도착지 (Destination)</label>
+            <div class="input-row">
+              <div class="autocomplete-wrapper">
+                <input type="text" id="route-end-input" class="input-text" placeholder="직접 입력 또는 검색 (예: 송정동, 리틀킹...)">
+                <div id="end-suggestions" class="autocomplete-dropdown"></div>
+              </div>
+              <button id="btn-pick-end" class="btn btn-secondary btn-sm" title="지도에서 클릭">
+                <i class="fa-solid fa-flag-checkered"></i> 지도
+              </button>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px;">
+            <button id="btn-my-location-start" class="btn btn-secondary btn-sm" style="flex:1;">
+              <i class="fa-solid fa-crosshairs"></i> 현재 위치를 출발지로
+            </button>
+            <button id="btn-sample-route" class="btn btn-secondary btn-sm" style="flex:1;">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> 샘플 경로 지정
+            </button>
+          </div>
+
+          <button id="btn-find-route" class="btn btn-primary" style="margin-top:10px;">
+            <i class="fa-solid fa-shield-halved"></i> 스쿨존 안심 경로 탐색
+          </button>
+
+          <!-- Route Comparison Results -->
+          <div id="route-results-container" style="display:none; flex-direction:column; gap:12px; margin-top:10px;">
+            
+            <div style="font-size:0.85rem; font-weight:700; color:var(--text-muted);">
+              <i class="fa-solid fa-scale-balanced"></i> 경로 비교 결과
+            </div>
+
+            <!-- Safe Route Card -->
+            <div id="card-safe-route" class="route-card safe">
+              <div class="route-card-header">
+                <span class="route-badge safe"><i class="fa-solid fa-shield-cat"></i> 스쿨존 안심 추천 경로</span>
+                <span style="font-size:0.85rem; font-weight:800; color:var(--primary);">★ 5.0 (최고안전)</span>
+              </div>
+              <div class="route-metrics">
+                <div class="metric-item">
+                  <span class="lbl">이동 거리</span>
+                  <span class="val" id="safe-dist">1.2 km</span>
+                </div>
+                <div class="metric-item">
+                  <span class="lbl">도보 예상 시간</span>
+                  <span class="val" id="safe-time">18 분</span>
+                </div>
+                <div class="metric-item">
+                  <span class="lbl">경유 스쿨존 수</span>
+                  <span class="val" id="safe-zones" style="color:var(--primary);">3 개소</span>
+                </div>
+                <div class="metric-item">
+                  <span class="lbl">평균 CCTV / 도로폭</span>
+                  <span class="val" id="safe-cctv">총 12대 / 14m</span>
+                </div>
+              </div>
+              <div style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">
+                💡 CCTV 밀집도가 높고 도로폭 10m 이상의 안전한 보호구역을 최우선 통과합니다.
+              </div>
+            </div>
+
+            <!-- Standard Route Card -->
+            <div id="card-standard-route" class="route-card standard">
+              <div class="route-card-header">
+                <span class="route-badge standard"><i class="fa-solid fa-person-walking"></i> 일반 최단 경로</span>
+                <span style="font-size:0.85rem; font-weight:700; color:var(--secondary);">★ 3.2 (일반)</span>
+              </div>
+              <div class="route-metrics">
+                <div class="metric-item">
+                  <span class="lbl">이동 거리</span>
+                  <span class="val" id="std-dist">1.0 km</span>
+                </div>
+                <div class="metric-item">
+                  <span class="lbl">도보 예상 시간</span>
+                  <span class="val" id="std-time">15 분</span>
+                </div>
+                <div class="metric-item">
+                  <span class="lbl">경유 스쿨존 수</span>
+                  <span class="val" id="std-zones">1 개소</span>
+                </div>
+                <div class="metric-item">
+                  <span class="lbl">평균 CCTV</span>
+                  <span class="val" id="std-cctv">총 2대</span>
+                </div>
+              </div>
+              <div style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;">
+                ⚠️ 단순 최단 거리 경로이며 CCTV 미설치 및 좁은 골목길을 통과할 수 있습니다.
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- TAB 3: ALERT & SIMULATOR -->
+        <div id="tab-alert" class="tab-panel">
+          
+          <div class="control-group">
+            <label class="control-label">어린이 보호구역 20m 감지</label>
+            <label class="checkbox-card" style="padding:12px;">
+              <input type="checkbox" id="toggle-alert-sound" checked>
+              <span>20m 접근 시 경고 사운드 및 알림 발송</span>
+            </label>
+          </div>
+
+          <button id="btn-test-sound" class="btn btn-secondary btn-sm">
+            <i class="fa-solid fa-volume-high"></i> 경고음 소리 테스트 (880Hz Beep)
+          </button>
+
+          <hr style="border:0; border-top:1px solid var(--border-color); margin:5px 0;">
+
+          <div class="control-group">
+            <label class="control-label">가장 가까운 보호구역과의 거리</label>
+            <div style="background:var(--bg-card); padding:14px; border-radius:var(--radius-md); border:1px solid var(--border-color);">
+              <div style="font-size:0.78rem; color:var(--text-muted);">현재 위치 상태</div>
+              <div id="nearest-zone-name" style="font-size:0.95rem; font-weight:700; color:var(--primary); margin-top:4px;">
+                위치 지정 필요
+              </div>
+              <div id="nearest-zone-dist" style="font-size:1.3rem; font-weight:800; margin-top:2px;">
+                -- m
+              </div>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">위치 시뮬레이터 (테스트용)</label>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <button id="btn-set-user-click" class="btn btn-secondary btn-sm">
+                <i class="fa-solid fa-street-view"></i> 지도에서 내 위치 클릭 지정
+              </button>
+              <button id="btn-sim-walk-20m" class="btn btn-accent btn-sm">
+                <i class="fa-solid fa-person-walking-arrow-right"></i> 보호구역 20m 접근 자동 이동 테스트
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- Main Map Canvas -->
+    <div id="map"></div>
+
+    <!-- Floating Top-Left Controls -->
+    <div class="map-floating-controls">
+      <button id="btn-toggle-sidebar" class="floating-btn" title="사이드바 토글">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+      <button id="btn-my-location" class="floating-btn" title="내 위치로 이동">
+        <i class="fa-solid fa-crosshairs"></i>
+      </button>
+      <button id="btn-reset-map" class="floating-btn" title="전국 지도 리셋">
+        <i class="fa-solid fa-rotate-left"></i>
+      </button>
+      
+      <div class="alert-pill">
+        <div id="alert-status-dot" class="status-dot"></div>
+        <span id="alert-status-text">20m 안심 감지 중</span>
+      </div>
+    </div>
+
+    <!-- 20m Entrance Warning Toast -->
+    <div id="geofence-alert-toast">
+      <div class="alert-toast-icon">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <div class="alert-toast-body">
+        <h4>⚠️ 어린이 보호구역 접근!</h4>
+        <p id="alert-toast-msg">전방 20m 이내 보호구역에 진입하였습니다.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  
+  <!-- Leaflet MarkerCluster JS -->
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <!-- Clean Dataset -->
+  <script src="data/schoolzones.js"></script>
+
+  <!-- App Core JS -->
+  <script src="app.js"></script>
+
+</body>
+</html>
